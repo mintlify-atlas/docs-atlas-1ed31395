@@ -1,0 +1,77 @@
+{
+  "projectType": "api-service",
+  "projectName": "Leak Check",
+  "projectDescription": "A self-hosted FastAPI service for detecting whether personal information (phone, email, ID, QQ) appears in publicly leaked datasets, with built-in data masking.",
+  "theme": "luma",
+  "primaryColor": "#040404",
+  "lightColor": null,
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Database",
+            "pages": [
+              "database/setup",
+              "database/schema"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/running",
+              "deployment/systemd"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api/overview",
+              "api/health",
+              "api/dig-masking"
+            ]
+          },
+          {
+            "group": "Data Models",
+            "pages": [
+              "api/request-model",
+              "api/response-model",
+              "api/masking"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Query personal data leaks by phone, email, ID card, or QQ number",
+    "Automatic query type detection — no need to specify type manually",
+    "BFS-based deep lookup to discover all related records across linked identifiers",
+    "Built-in data masking — sensitive fields are partially obscured in responses",
+    "SQLite backend with WAL mode and in-memory cache for high-performance reads",
+    "FastAPI with CORS support and auto-generated OpenAPI documentation",
+    "Systemd service file included for production deployment",
+    "Privacy-first: no query logs, no extra data returned beyond what is matched"
+  ],
+  "publicApiSurface": [
+    "GET / — Returns the total number of records in the database",
+    "POST /dig/masking — Query leaked data with automatic type detection and masked response",
+    "ModelRequestQuery { q: str, type: str | None } — auto-detects phone/email/id/qq",
+    "ModelResponsePersonAggregatedMasking — aggregated, masked response with all linked fields"
+  ]
+}

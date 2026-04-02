@@ -1,0 +1,196 @@
+---
+title: "POST /dig/masking — Query with Masking"
+description: "Query the leak database by phone number, email, ID number, or QQ number and receive masked results."
+---
+
+This is the primary endpoint for leak checking. Submit any supported identifier and the service will search the database, follow cross-field associations up to two hops deep, and return all matching records with sensitive fields masked.
+
+## Endpoint
+
+```
+POST http://localhost:8000/leak-check/dig/masking
+```
+
+## How it works
+
+1. You submit a value in the `q` field. The type is detected automatically — you do not need to specify it.
+2. The service validates the value and determines its type (phone, email, ID, or QQ).
+3. A breadth-first search runs across the database: matching records from the first query seed additional lookups by the other identifiers found in those records (up to 2 hops, capped at 64 records).
+4. All collected records are aggregated and returned with sensitive fields masked. The data source names are returned unmasked.
+
+## Request
+
+**Content-Type:** `application/json`
+
+### Body
+
+<ParamField body="q" type="string" required>
+  The identifier to search for. The type is auto-detected from the value's format. Leading/trailing whitespace and common formatting characters (spaces, hyphens, parentheses) are stripped before matching.
+
+  Supported formats:
+
+  - **Phone** — Chinese mobile: 11 digits starting with `1` (e.g. `13800138000`). International: `+` followed by 6–15 digits (e.g. `+8613800138000`).
+  - **Email** — Standard email format (e.g. `user@example.com`).
+  - **ID** — Chinese mainland ID: 17 digits followed by a digit or `X` (e.g. `11010119900101001X`). Taiwan ID: one uppercase letter, `1` or `2`, then 8 digits (e.g. `A123456789`).
+  - **QQ** — 5–11 digit number that does not match the phone pattern (e.g. `123456`).
+</ParamField>
+
+## Query type detection
+
+The service automatically resolves `q` to one of four types. The detection order is:
+
+| Priority | Type | Pattern |
+|----------|------|---------|
+| 1 | `phone` | 11-digit CN mobile starting with `1`, or `+` prefix with 6–15 digits |
+| 2 | `email` | Contains `@` and matches standard email format |
+| 3 | `id` | 18-char mainland ID (17 digits + digit/X) or Taiwan ID (letter + 1/2 + 8 digits) |
+| 4 | `qq` | 5–11 digits, not matching phone pattern |
+
+If the value does not match any pattern, the request is rejected with HTTP 422.
+
+## Example requests
+
+<CodeGroup>
+
+```bash Phone number
+curl -X POST http://localhost:8000/leak-check/dig/masking \
+  -H "Content-Type: application/json" \
+  -d '{"q": "13800138000"}'
+```
+
+```bash Email address
+curl -X POST http://localhost:8000/leak-check/dig/masking \
+  -H "Content-Type: application/json" \
+  -d '{"q": "user@example.com"}'
+```
+
+```bash Chinese mainland ID
+curl -X POST http://localhost:8000/leak-check/dig/masking \
+  -H "Content-Type: application/json" \
+  -d '{"q": "11010119900101001X"}'
+```
+
+```bash QQ number
+curl -X POST http://localhost:8000/leak-check/dig/masking \
+  -H "Content-Type: application/json" \
+  -d '{"q": "123456"}'
+```
+
+</CodeGroup>
+
+## Response
+
+**HTTP 200 OK**
+
+**Content-Type:** `application/json`
+
+Returns a JSON object where each field contains a deduplicated array of masked strings. Empty arrays mean no data was found for that field across all matching records. The `source` field is never masked.
+
+### Example response
+
+```json
+{
+  "id": ["12********78"],
+  "name": ["*明"],
+  "receiver": [],
+  "nickname": ["*三"],
+  "phone": ["13*******00"],
+  "email": ["ab***@example.com"],
+  "qq": ["***456"],
+  "weibo": [],
+  "address": ["北京****"],
+  "car": ["京A**"],
+  "contact": [],
+  "company": ["某某****"],
+  "source": ["example-dataset-2021"]
+}
+```
+
+### Response fields
+
+<ResponseField name="id" type="string[]">
+  Masked Chinese mainland or Taiwan ID numbers. Masking format: first 2 characters + `********` (8 asterisks) + last 2 characters. Example: `12********78`.
+</ResponseField>
+
+<ResponseField name="name" type="string[]">
+  Masked full names. For names longer than one character, only the last character is preserved, preceded by `*`. Example: `*明`.
+</ResponseField>
+
+<ResponseField name="receiver" type="string[]">
+  Masked recipient names (e.g. from e-commerce shipping records). Same masking rules as `name`.
+</ResponseField>
+
+<ResponseField name="nickname" type="string[]">
+  Masked nicknames or display names. Same masking rules as `name`.
+</ResponseField>
+
+<ResponseField name="phone" type="string[]">
+  Masked phone numbers. Format: first 2 digits + `*******` + last 2 digits. Example: `13*******00`.
+</ResponseField>
+
+<ResponseField name="email" type="string[]">
+  Masked email addresses. The local part (before `@`) is truncated to 2 characters and appended with `***`. The domain is kept in full. Example: `ab***@example.com`.
+</ResponseField>
+
+<ResponseField name="qq" type="string[]">
+  Masked QQ numbers. The last 3 digits are preserved; all preceding digits are replaced with `*`. Example: `***456`.
+</ResponseField>
+
+<ResponseField name="weibo" type="string[]">
+  Masked Weibo numeric IDs. Same masking rules as `qq`.
+</ResponseField>
+
+<ResponseField name="address" type="string[]">
+  Masked addresses. First 2 characters are kept, followed by `****`. Example: `北京****`.
+</ResponseField>
+
+<ResponseField name="car" type="string[]">
+  Masked license plate or vehicle information. First 2 characters are kept; remaining characters are replaced with `*`. Example: `京A**`.
+</ResponseField>
+
+<ResponseField name="contact" type="string[]">
+  Masked contact person names. Same masking rules as `name`.
+</ResponseField>
+
+<ResponseField name="company" type="string[]">
+  Masked company names. First 2 characters are kept, followed by `****`. Example: `某某****`.
+</ResponseField>
+
+<ResponseField name="source" type="string[]">
+  Dataset source identifiers. These values are **not masked** — they identify which leaked dataset the record originated from.
+</ResponseField>
+
+## Error responses
+
+### 422 Unprocessable Entity
+
+Returned when `q` is missing, empty, or does not match any supported pattern.
+
+```json
+{
+  "detail": [
+    {
+      "type": "value_error",
+      "loc": ["body", "q"],
+      "msg": "Value error, q 必须是身份证号 | 手机号 | 邮箱 | QQ 号之一",
+      "input": "not-a-valid-value"
+    }
+  ]
+}
+```
+
+<Warning>
+  If you submit a numeric string that is fewer than 5 digits or more than 11 digits and does not match any other pattern, it will be rejected. QQ numbers must be 5–11 digits.
+</Warning>
+
+## Search depth and limits
+
+The endpoint performs a bounded breadth-first search (BFS) across the database:
+
+- **Max depth:** 2 hops. After finding records matching your query, it will follow the identifiers in those records to find additional linked records one more level deep.
+- **Max records:** 64. The search stops early if 64 unique records are accumulated before the depth limit is reached.
+- **Per-field threshold:** If any single field returns more than 12 results in one BFS layer, a warning is logged server-side (the response is still returned normally).
+
+<Tip>
+  The BFS behavior means a single phone number query may return records associated with linked email addresses or ID numbers found in the same dataset rows. This cross-linking is intentional and helps surface more complete profiles.
+</Tip>

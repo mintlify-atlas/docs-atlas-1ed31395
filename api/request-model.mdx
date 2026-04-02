@@ -1,0 +1,136 @@
+---
+title: "Request Model"
+description: "The ModelRequestQuery Pydantic model used for all search queries."
+---
+
+The `ModelRequestQuery` model validates and normalizes every incoming query. It accepts a single value and automatically detects its type — you do not need to specify the type yourself.
+
+## Fields
+
+<ParamField body="q" type="string" required>
+  The query value. Must be one of: a phone number, email address, ID card number, or QQ number.
+
+  Whitespace, dashes, and parentheses are stripped before type detection. The cleaned value is what gets stored and searched.
+</ParamField>
+
+<ParamField body="type" type="string">
+  The detected query type. Auto-populated by the validator — you do not need to provide this field.
+
+  Possible values: `phone`, `email`, `id`, `qq`.
+</ParamField>
+
+## Validation and type detection
+
+The validator runs before the model is constructed. It performs the following steps in order:
+
+<Steps>
+  <Step title="Check for empty input">
+    If `q` is missing, empty, or whitespace-only, a `422` validation error is raised immediately.
+  </Step>
+  <Step title="Strip and clean">
+    Leading/trailing whitespace is trimmed. Then spaces, dashes (`-`), and parentheses (`(`, `)`) are removed from the value before pattern matching.
+
+    ```python
+    cleaned = re.sub(r"[ \-\(\)]", "", q_.strip())
+    ```
+  </Step>
+  <Step title="Match against type patterns">
+    The cleaned value is tested against each regex in order. The first match sets `type` and the validator returns. If no pattern matches, a `422` error is raised.
+  </Step>
+  <Step title="Replace q with the cleaned value">
+    The stored `q` field is replaced with the normalized (cleaned) string, not the original input.
+  </Step>
+</Steps>
+
+## Regex patterns
+
+The following patterns are applied in order. All use `re.fullmatch`, meaning the entire value must match.
+
+```python
+cn_phone_pattern   = r"^1\d{10}$"
+intl_phone_pattern = r"^\+\d{6,15}$"
+phone_pattern      = rf"(?:{cn_phone_pattern})|(?:{intl_phone_pattern})"
+
+email_pattern      = r"^[\w\.-]+@[\w\.-]+\.\w+$"
+
+mainland_id_pattern = r"^\d{17}[\dXx]$"
+taiwan_id_pattern   = r"^[A-Z][12]\d{8}$"
+id_pattern          = rf"(?:{mainland_id_pattern})|(?:{taiwan_id_pattern})"
+
+qq_pattern          = rf"^(?!{phone_pattern}$)\d{{5,11}}$"
+```
+
+| Type    | Pattern description                                                     | Priority |
+| ------- | ----------------------------------------------------------------------- | -------- |
+| `phone` | Chinese: 11 digits starting with `1`. International: `+` then 6–15 digits | 1st |
+| `email` | Standard email format (`user@domain.tld`)                              | 2nd      |
+| `id`    | Mainland: 17 digits + digit or `X`. Taiwan: uppercase letter + `1`/`2` + 8 digits | 3rd |
+| `qq`    | 5–11 digit number that does not match the phone pattern                | 4th      |
+
+<Warning>
+  If `q` does not match any of the four patterns, the API returns a `422 Unprocessable Entity` response with the message:
+
+  ```
+  q 必须是身份证号 | 手机号 | 邮箱 | QQ 号之一
+  ```
+</Warning>
+
+## Valid input examples
+
+**Phone numbers**
+
+```
+13800138000       # Chinese mobile (11 digits starting with 1)
++8613800138000    # International format with + prefix
++1 (800) 555-0100 # Parentheses and spaces are stripped before matching
+```
+
+**Email addresses**
+
+```
+user@example.com
+zhang.san@company.org
+foo.bar+tag@sub.domain.cn
+```
+
+**ID card numbers**
+
+```
+110101199001011234    # Mainland 18-digit (17 digits + digit)
+11010119900101123X    # Mainland 18-digit (17 digits + X)
+A123456789            # Taiwan (letter + 1/2 + 8 digits)
+```
+
+**QQ numbers**
+
+```
+12345        # Minimum 5 digits
+12345678901  # Maximum 11 digits
+```
+
+<Note>
+  A QQ number must be 5–11 digits and must not match the phone pattern. For example, an 11-digit number starting with `1` is classified as a Chinese phone number, not a QQ number.
+</Note>
+
+## Example request
+
+```json
+{
+  "q": "13800138000"
+}
+```
+
+The model normalizes the value and auto-detects the type before passing it to the search layer:
+
+```json
+{
+  "q": "13800138000",
+  "type": "phone"
+}
+```
+
+## Related pages
+
+- [Response Model](/api/response-model) — structure of the search results returned for a query
+- [Data Masking](/api/masking) — how sensitive fields are obscured in responses
+- [API Overview](/api/overview) — endpoint reference and authentication

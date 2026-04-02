@@ -1,0 +1,146 @@
+---
+title: "Database Schema"
+description: "Complete reference for the source and person tables, column definitions, and SQLite performance configuration."
+---
+
+The Leak Check database contains two tables: `source` and `person`. The schema is intentionally minimal — all personal detail columns are nullable to accommodate the varied and incomplete nature of real-world leaked datasets.
+
+<Warning>
+  All columns in the `person` table except the internal `rowid` are nullable. Do not assume any field is present for a given record. Always handle `NULL` values in any code that reads from this table.
+</Warning>
+
+## `source` table
+
+Stores the names of datasets that have been loaded into the database. Every `person` record references a row in this table via `source_id`.
+
+```sql
+CREATE TABLE source (
+    id INTEGER PRIMARY KEY,
+    source TEXT DEFAULT NULL
+);
+```
+
+| Column   | Type             | Description                                                                                      |
+| -------- | ---------------- | ------------------------------------------------------------------------------------------------ |
+| `id`     | `INTEGER`        | Auto-incrementing primary key. Referenced by `person.source_id`.                                 |
+| `source` | `TEXT` / `NULL`  | Human-readable name of the data source — typically the name of the breach or dataset file.       |
+
+## `person` table
+
+Stores individual personal information records. Each row corresponds to one entry from a leaked dataset.
+
+```sql
+CREATE TABLE person(
+    id TEXT DEFAULT NULL,
+    name TEXT DEFAULT NULL,
+    receiver TEXT DEFAULT NULL,
+    nickname TEXT DEFAULT NULL,
+    phone TEXT DEFAULT NULL,
+    address TEXT DEFAULT NULL,
+    car TEXT DEFAULT NULL,
+    email TEXT DEFAULT NULL,
+    qq INTEGER DEFAULT NULL,
+    weibo INTEGER DEFAULT NULL,
+    contact TEXT DEFAULT NULL,
+    company TEXT DEFAULT NULL,
+    source_id INTEGER DEFAULT 0,
+
+    FOREIGN KEY (source_id) REFERENCES source(id)
+);
+```
+
+| Column      | Type              | Description                                                                                                                    |
+| ----------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `rowid`     | `INTEGER`         | SQLite implicit row identifier. Used as the primary key by the ORM (`Person.rowid`). Not declared in the `CREATE TABLE` statement — SQLite assigns it automatically. |
+| `id`        | `TEXT` / `NULL`   | Chinese national ID card number (身份证号). Stored as text to preserve leading zeros and handle formatting variations.         |
+| `name`      | `TEXT` / `NULL`   | Full name of the individual.                                                                                                   |
+| `receiver`  | `TEXT` / `NULL`   | Recipient name, typically used in e-commerce or logistics records where the shipping recipient may differ from the account holder. |
+| `nickname`  | `TEXT` / `NULL`   | Online username or screen name.                                                                                                |
+| `phone`     | `TEXT` / `NULL`   | Phone number. Stored as text to preserve formatting and country codes.                                                         |
+| `address`   | `TEXT` / `NULL`   | Physical mailing or residential address.                                                                                       |
+| `car`       | `TEXT` / `NULL`   | Vehicle licence plate number.                                                                                                  |
+| `email`     | `TEXT` / `NULL`   | Email address.                                                                                                                 |
+| `qq`        | `INTEGER` / `NULL` | QQ instant messaging account number.                                                                                          |
+| `weibo`     | `INTEGER` / `NULL` | Weibo user ID (UID). Stored as an integer.                                                                                    |
+| `contact`   | `TEXT` / `NULL`   | Additional contact information that does not fit the other contact fields (e.g., alternate phone, messenger handle).           |
+| `company`   | `TEXT` / `NULL`   | Employer or company name.                                                                                                      |
+| `source_id` | `INTEGER`         | Foreign key referencing `source.id`. Defaults to `0`. Identifies which dataset this record originated from.                   |
+
+## Foreign key relationship
+
+`person.source_id` references `source.id`:
+
+```
+source.id  ←──  person.source_id
+```
+
+This relationship lets you join the two tables to include the dataset name alongside each result:
+
+```sql
+SELECT p.*, s.source AS dataset
+FROM person p
+JOIN source s ON p.source_id = s.id
+WHERE p.email = 'example@example.com';
+```
+
+## Performance configuration
+
+When the application connects to the database, it applies a set of SQLite `PRAGMA` settings to optimize read-heavy workloads. These are configured in `db/crud.py` via a SQLAlchemy `connect` event:
+
+| PRAGMA                        | Value          | Purpose                                                                 |
+| ----------------------------- | -------------- | ----------------------------------------------------------------------- |
+| `journal_mode`                | `WAL`          | Write-Ahead Logging mode. Allows concurrent reads during writes.        |
+| `synchronous`                 | `NORMAL`       | Reduces fsync calls compared to `FULL`, improving write speed with acceptable durability. |
+| `cache_size`                  | `-200000`      | Allocates approximately 200 MB of in-memory page cache.                 |
+| `temp_store`                  | `MEMORY`       | Stores temporary tables (used for sorting, `GROUP BY`, `DISTINCT`) in RAM instead of on disk. |
+| `mmap_size`                   | `268435456`    | Enables memory-mapped I/O for up to 256 MB of the database file, accelerating sequential reads. |
+| `busy_timeout`                | `5000`         | Waits up to 5 seconds before returning a `SQLITE_BUSY` error on lock contention. |
+
+These settings are applied automatically on every new connection. No manual configuration is required.
+
+## ORM model
+
+The tables are mapped to SQLAlchemy ORM classes in `models/database.py`:
+
+```python
+class Source(Base):
+    __tablename__ = "source"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[Optional[str]]
+
+    persons: Mapped[List["Person"]] = relationship(back_populates="source_obj")
+
+
+class Person(Base):
+    __tablename__ = "person"
+
+    rowid: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    id: Mapped[Optional[str]]
+    name: Mapped[Optional[str]]
+    receiver: Mapped[Optional[str]]
+    nickname: Mapped[Optional[str]]
+    phone: Mapped[Optional[str]]
+    address: Mapped[Optional[str]]
+    car: Mapped[Optional[str]]
+    email: Mapped[Optional[str]]
+    qq: Mapped[Optional[int]]
+    weibo: Mapped[Optional[int]]
+    contact: Mapped[Optional[str]]
+    company: Mapped[Optional[str]]
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"))
+
+    source_obj: Mapped["Source"] = relationship(back_populates="persons")
+```
+
+## Related pages
+
+<CardGroup cols={2}>
+  <Card title="Database Setup" icon="database" href="/database/setup">
+    Step-by-step instructions for creating the database file and tables.
+  </Card>
+  <Card title="API Overview" icon="code" href="/api/overview">
+    How the API queries the database to look up personal information records.
+  </Card>
+</CardGroup>

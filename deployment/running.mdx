@@ -1,0 +1,60 @@
+---
+title: "Running the Server"
+description: "Start the Leak Check FastAPI server for development or production use."
+---
+
+Leak Check is served by [Uvicorn](https://www.uvicorn.org/), an ASGI server, managed through `uv run`. You can start the server directly from the command line for development, or configure it for production with multiple workers.
+
+## App configuration
+
+The FastAPI application is defined in `main.py` with the following settings:
+
+| Field        | Value                      |
+| ------------ | -------------------------- |
+| Version      | `3.0.0`                    |
+| `root_path`  | `/leak-check`              |
+| CORS origins | `*` (all origins allowed)  |
+| License      | CC BY 4.0                  |
+
+The `root_path` of `/leak-check` means the application is mounted under that prefix. All routes are relative to it. For example, the root handler registered at `""` is reachable at `GET http://host:port/leak-check`, and the `/dig/masking` endpoint is at `POST http://host:port/leak-check/dig/masking`.
+
+<Note>
+  The OpenAPI interactive docs are served at `/leak-check/docs` when the server is running. Visit `http://localhost:8000/leak-check/docs` during development to explore and test all endpoints.
+</Note>
+
+## Development
+
+Use the development command when iterating locally. It runs on port `8000` with a single worker process, which is sufficient for local testing.
+
+```bash
+uv run uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+Run this from the project root directory (where `main.py` lives). Uvicorn will print the address it is listening on and reload automatically if you pass `--reload`.
+
+## Production
+
+For production deployments, run the server on port `3001` with multiple worker processes to take advantage of multi-core CPUs.
+
+```bash
+uv run uvicorn main:app --host 0.0.0.0 --port 3001 --workers 4
+```
+
+<Tip>
+  `--workers 4` spawns four independent Uvicorn worker processes. As a general rule, set the worker count to `(2 × CPU cores) + 1`. Four workers is a good starting point for a dual-core server; adjust up or down based on your host's core count and observed load.
+</Tip>
+
+## CORS
+
+The application adds `CORSMiddleware` with `allow_origins=["*"]`, permitting requests from any origin. All HTTP methods and headers are also allowed. This configuration is suitable for an internal API accessed by varied clients, but you should restrict `allow_origins` to known domains if the service is exposed publicly.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Systemd service" icon="gear" href="/deployment/systemd">
+    Run Leak Check as a persistent background service that starts on boot.
+  </Card>
+  <Card title="API overview" icon="code" href="/api/overview">
+    Explore the available endpoints and request/response models.
+  </Card>
+</CardGroup>

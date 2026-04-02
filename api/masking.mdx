@@ -1,0 +1,191 @@
+---
+title: "Data Masking"
+description: "How sensitive personal information is obscured in API responses."
+---
+
+All personal data fields in API responses are masked before being returned. Masking reveals enough of a value to confirm a match without exposing the full sensitive information to the caller.
+
+The `source` field is the only exception — dataset identifiers are returned as-is.
+
+## Purpose
+
+Masking serves two goals:
+
+1. **Confirm presence** — the caller can verify that a record exists and is associated with the queried identity.
+2. **Limit exposure** — the full value of sensitive fields (ID numbers, phone numbers, addresses, etc.) is never returned in plaintext.
+
+## Masking rules
+
+| Field                                       | Pattern                                   | Example input         | Masked output         |
+| ------------------------------------------- | ----------------------------------------- | --------------------- | --------------------- |
+| `phone`                                     | First 2 chars + 7 asterisks + last 2 chars | `13800138000`        | `13*******00`         |
+| `email`                                     | First 2 chars of username + `***` + `@domain` | `user@example.com` | `us***@example.com`   |
+| `id`                                        | First 2 chars + 8 asterisks + last 2 chars | `110101199001011234`  | `11********34`        |
+| `qq`, `weibo`                               | All but last 3 digits masked              | `9876543`             | `****543`             |
+| `name`, `nickname`, `receiver`, `contact`   | All but last character masked             | `张三`                | `*三`                 |
+| `car`                                       | First 2 chars + asterisks for the rest    | `京A12345`            | `京A*****`            |
+| `address`, `company`                        | First 2 chars + `****`                   | `北京市朝阳区`         | `北京****`            |
+| `source`                                    | Not masked — returned as-is              | `breach_2021`         | `breach_2021`         |
+
+## Field-by-field behavior
+
+### Phone (`phone`)
+
+```python
+def mask_phone(v: str) -> str:
+    if not v or len(v) < 7:
+        return "***"
+    return v[:2] + "*******" + v[-2:]
+```
+
+Always produces exactly 7 asterisks in the middle, regardless of the phone number's length. Values shorter than 7 characters are replaced entirely with `***`.
+
+```
+13800138000  →  13*******00
++8613800138  →  +8*******38
+```
+
+### Email (`email`)
+
+```python
+def mask_email(v: str) -> str:
+    if not v or "@" not in v:
+        return "***"
+    name, domain = v.split("@", 1)
+    if len(name) <= 2:
+        name_mask = name[0] + "***"
+    else:
+        name_mask = name[:2] + "***"
+    return f"{name_mask}@{domain}"
+```
+
+The domain is always returned in full. Only the local part (before `@`) is masked. If the local part is 2 characters or fewer, only the first character is shown.
+
+```
+user@example.com     →  us***@example.com
+ab@example.com       →  a***@example.com
+a@example.com        →  a***@example.com
+```
+
+### ID card (`id`)
+
+```python
+def mask_id(v: str) -> str:
+    if not v or len(v) < 10:
+        return "***"
+    return v[:2] + "********" + v[-2:]
+```
+
+Always 8 asterisks in the middle. Values shorter than 10 characters are fully replaced with `***`.
+
+```
+110101199001011234  →  11********34
+A123456789          →  A1********89
+```
+
+### QQ and Weibo numbers (`qq`, `weibo`)
+
+```python
+def mask_number(v: str) -> str:
+    v = str(v)
+    if len(v) <= 3:
+        return "*" * len(v)
+    return "*" * (len(v) - 3) + v[-3:]
+```
+
+The last 3 digits are always shown. Values with 3 or fewer digits are fully masked.
+
+```
+9876543   →  ****543
+12345     →  **345
+123       →  ***
+```
+
+### Names, nicknames, receivers, and contacts (`name`, `nickname`, `receiver`, `contact`)
+
+```python
+def mask_name(v: str) -> str:
+    if not v:
+        return "***"
+    if len(v) == 1:
+        return "*"
+    return "*" + v[-1]
+```
+
+Only the last character is shown. Single-character values are replaced with a single `*`.
+
+```
+张三       →  *三
+李小明     →  *明
+王         →  *
+```
+
+### Car information (`car`)
+
+```python
+def mask_car(v: str) -> str:
+    if not v:
+        return "***"
+    v = str(v).strip()
+    if len(v) <= 2:
+        return v[0] + "*"
+    return v[:2] + "*" * (len(v) - 2)
+```
+
+The first 2 characters are shown; the rest are replaced with asterisks. The number of asterisks matches the number of hidden characters.
+
+```
+京A12345   →  京A*****
+AB         →  A*
+```
+
+### Address and company (`address`, `company`)
+
+```python
+def mask_address(v: str) -> str:
+    if not v:
+        return "***"
+    return v[:2] + "****" if len(v) > 2 else v + "****"
+```
+
+Always appends exactly `****` after the first 2 characters. If the value is 2 characters or fewer, all characters are shown followed by `****`.
+
+```
+北京市朝阳区建国路    →  北京****
+科技有限公司          →  科技****
+北京                  →  北京****
+```
+
+## Null and empty value handling
+
+The masking dispatcher (`mask_value`) returns an empty string for any value that is `None`, empty, or whitespace-only. These empty strings are then excluded from the final deduplicated list:
+
+```python
+def mask_list(field: str, values: Iterable) -> list[str]:
+    return list({
+        mask_value(field, v)
+        for v in values
+        if v is not None and str(v).strip()
+    })
+```
+
+<Note>
+  Empty strings and null values in the source data are silently excluded. They do not appear as `***` or any other placeholder in the response — the field's array simply omits them.
+</Note>
+
+## Source field (unmasked)
+
+The `source` field falls through the dispatcher without any transformation and is returned as-is:
+
+```python
+# In mask_value — source reaches the final return
+return v  # returned unchanged
+```
+
+Source values are dataset identifiers (e.g., `"ecommerce_leak_2021"`) that indicate which breach databases contained a match. They are not personal data and are safe to expose in full.
+
+## Related pages
+
+- [Response Model](/api/response-model) — full field reference for the response object
+- [Request Model](/api/request-model) — how to construct a valid query
+- [Dig Masking Endpoint](/api/dig-masking) — endpoint that applies masking to arbitrary values

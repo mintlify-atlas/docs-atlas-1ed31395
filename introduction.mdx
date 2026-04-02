@@ -1,0 +1,60 @@
+---
+title: "Introduction"
+description: "Leak Check is a self-hosted FastAPI service that queries whether personal identifiers appear in publicly leaked datasets, with all sensitive fields automatically masked in every response."
+---
+
+Leak Check lets you determine whether a phone number, email address, ID card number, or QQ account appears in data breach datasets that have circulated publicly on the internet. The service is designed to answer one question — "is this identifier in the data?" — without logging what you asked or returning more information than necessary.
+
+## Privacy principles
+
+Leak Check is built around three commitments:
+
+1. **No query logs.** The service does not record the identifiers you search for. Queries leave no trace after the response is returned.
+2. **No extra data returned.** Responses contain only the fields that match your query, aggregated and partially masked. Full raw records are never exposed.
+3. **Public accountability.** The project exists to help individuals and organizations understand what personal information has been exposed — not to enable misuse of that data.
+
+<Note>
+  Leak Check does not distribute any data. You must supply your own database of leaked records. The project provides only the query infrastructure.
+</Note>
+
+## Supported query types
+
+The API accepts a single query string `q` and automatically detects its type using regex matching. No `type` field is required in most cases.
+
+| Type    | Format                                                                 | Example              |
+| ------- | ---------------------------------------------------------------------- | -------------------- |
+| `phone` | 11-digit Chinese mobile number starting with `1`, or international `+` prefix | `13800138000`        |
+| `email` | Standard email address                                                 | `user@example.com`   |
+| `id`    | 18-digit mainland China ID card, or Taiwan ID card (letter + 9 digits) | `110101199001011234` |
+| `qq`    | 5–11 digit numeric QQ account number (distinct from phone pattern)     | `12345678`           |
+
+If the value does not match any of these patterns, the API returns a validation error.
+
+## BFS-based deep lookup
+
+A single identifier can appear in multiple breach records, and those records may link to other identifiers — a phone number record might also contain an email address that appears in a separate breach. Leak Check performs a breadth-first search (BFS) starting from your initial query, following linked identifiers across the database to surface all related records up to a configurable depth.
+
+The result is a single aggregated response that collects all matched values across every field, deduplicated and masked.
+
+## SQLite backend
+
+The service uses [SQLite](https://sqlite.org/) with a two-table schema: a `source` table that tracks which dataset a record came from, and a `person` table that stores the personal identifiers and linked attributes. SQLite is well-suited to this read-heavy workload; the project applies standard performance tuning (WAL mode, cache sizing) to keep query latency low even against large datasets.
+
+You can use any SQLite-compatible tool to inspect, import, or manage the database. See [Database setup](/database/setup) for the full schema and import guidance.
+
+## Explore the docs
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Install the service and make your first API call in under five minutes.
+  </Card>
+  <Card title="Installation" icon="wrench" href="/installation">
+    Full installation options: one-line script or manual step-by-step setup.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Endpoints, request format, response schema, and masking rules.
+  </Card>
+  <Card title="Database Setup" icon="database" href="/database/setup">
+    Schema definition, SQLite configuration, and data import guidance.
+  </Card>
+</CardGroup>

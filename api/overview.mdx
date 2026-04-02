@@ -1,0 +1,77 @@
+---
+title: "API Overview"
+description: "A reference overview of all Leak Check API endpoints, base URL, and general behavior."
+---
+
+Leak Check exposes a minimal HTTP API built with [FastAPI](https://fastapi.tiangolo.com). The service is designed for internal or self-hosted use and requires no authentication.
+
+## Base URL
+
+The service runs on port `8000` by default and mounts all routes under the `/leak-check` root path:
+
+```
+http://localhost:8000/leak-check
+```
+
+If you deploy the service on a different host or port, substitute accordingly throughout the examples in this documentation.
+
+## Interactive docs
+
+FastAPI generates an OpenAPI playground automatically. Once the service is running, visit:
+
+```
+http://localhost:8000/leak-check/docs
+```
+
+You can explore and test every endpoint there without any additional tooling.
+
+## CORS
+
+CORS is enabled for all origins, methods, and headers:
+
+```
+Access-Control-Allow-Origin: *
+```
+
+This makes the API accessible from browser-based clients on any domain.
+
+<Note>
+  Because there is no authentication, you should restrict network access to the service at the infrastructure level (firewall, VPN, reverse proxy) rather than relying on CORS policy alone.
+</Note>
+
+## Authentication
+
+There is no authentication. The API is intended to run on a private internal network. Do not expose it to the public internet without adding an authentication layer in front of it.
+
+## Endpoints
+
+<CardGroup cols={2}>
+  <Card title="GET /leak-check/ — Record Count" icon="database" href="/api/health">
+    Returns the total number of records in the database as a plain-text integer. Useful for health checks and monitoring.
+  </Card>
+  <Card title="POST /dig/masking — Query with Masking" icon="magnifying-glass" href="/api/dig-masking">
+    The primary leak-check endpoint. Accepts a phone number, email address, ID number, or QQ number and returns all matching records with sensitive fields masked.
+  </Card>
+</CardGroup>
+
+## Endpoint summary
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/leak-check` | Returns `Hello leak-check!` — simple liveness ping |
+| `GET` | `/leak-check/` | Returns the database record count as plain text |
+| `POST` | `/leak-check/dig/masking` | Queries the database and returns masked personal information |
+
+## Response format
+
+The `GET /` endpoint returns a plain `text/plain` body. The `POST /dig/masking` endpoint returns `application/json`.
+
+All error responses follow FastAPI's standard format:
+
+```json
+{
+  "detail": "error description"
+}
+```
+
+Validation errors (HTTP 422) include a structured `detail` array describing which fields failed and why.

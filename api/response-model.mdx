@@ -1,0 +1,133 @@
+---
+title: "Response Model"
+description: "The ModelResponsePersonAggregatedMasking model returned by all search endpoints."
+---
+
+Every search endpoint returns a single `ModelResponsePersonAggregatedMasking` object. It aggregates all records found across every matching dataset and returns deduplicated, masked values for each field.
+
+## Structure
+
+All fields are arrays of strings. Numeric fields such as `qq` and `weibo` are returned as strings because masking transforms them into mixed-character values.
+
+An empty array means no data was found for that field across any matching record.
+
+## Fields
+
+<ResponseField name="id" type="string[]">
+  Masked ID card numbers associated with the query subject. May contain mainland 18-digit IDs or Taiwan-format IDs.
+</ResponseField>
+
+<ResponseField name="name" type="string[]">
+  Masked full names.
+</ResponseField>
+
+<ResponseField name="receiver" type="string[]">
+  Masked receiver names, typically from shipping or delivery records.
+</ResponseField>
+
+<ResponseField name="nickname" type="string[]">
+  Masked online nicknames or aliases.
+</ResponseField>
+
+<ResponseField name="phone" type="string[]">
+  Masked phone numbers, including Chinese mobile numbers and international numbers.
+</ResponseField>
+
+<ResponseField name="email" type="string[]">
+  Masked email addresses.
+</ResponseField>
+
+<ResponseField name="qq" type="string[]">
+  Masked QQ numbers. Although QQ numbers are integers internally, they are returned as strings after masking.
+</ResponseField>
+
+<ResponseField name="weibo" type="string[]">
+  Masked Weibo UIDs. Like `qq`, these are integers internally but returned as strings after masking.
+</ResponseField>
+
+<ResponseField name="address" type="string[]">
+  Masked physical addresses.
+</ResponseField>
+
+<ResponseField name="car" type="string[]">
+  Masked vehicle information (typically license plate or vehicle details).
+</ResponseField>
+
+<ResponseField name="contact" type="string[]">
+  Masked contact information not captured by other fields.
+</ResponseField>
+
+<ResponseField name="company" type="string[]">
+  Masked company or employer names.
+</ResponseField>
+
+<ResponseField name="source" type="string[]">
+  Dataset identifiers indicating which leaked datasets contained a match. These values are **not masked** — they are the original source names as stored in the database.
+</ResponseField>
+
+## Deduplication
+
+Results across all matching records are deduplicated before the response is built. If two records from different sources produce the same masked value for a field, that value appears only once in the array.
+
+Deduplication is applied per field, using a set internally:
+
+```python
+def mask_list(field: str, values: Iterable) -> list[str]:
+    return list({
+        mask_value(field, v)
+        for v in values
+        if v is not None and str(v).strip()
+    })
+```
+
+<Note>
+  Empty strings and null values are excluded from all arrays. A field with only null or blank values in the underlying records will appear as an empty list `[]`.
+</Note>
+
+## Example response
+
+```json
+{
+  "id": ["11********34"],
+  "name": ["*三"],
+  "receiver": ["*三"],
+  "nickname": ["*用"],
+  "phone": ["13*******00"],
+  "email": ["us***@example.com"],
+  "qq": ["***456"],
+  "weibo": ["***789"],
+  "address": ["北京****"],
+  "car": ["京A**"],
+  "contact": ["*助"],
+  "company": ["科技****"],
+  "source": ["dataset_2021_breach", "ecommerce_leak_q3"]
+}
+```
+
+## No results
+
+When no records match the query, all arrays are empty:
+
+```json
+{
+  "id": [],
+  "name": [],
+  "receiver": [],
+  "nickname": [],
+  "phone": [],
+  "email": [],
+  "qq": [],
+  "weibo": [],
+  "address": [],
+  "car": [],
+  "contact": [],
+  "company": [],
+  "source": []
+}
+```
+
+## Related pages
+
+- [Request Model](/api/request-model) — how to construct a valid query
+- [Data Masking](/api/masking) — masking rules applied to each field
+- [API Overview](/api/overview) — endpoint reference and authentication

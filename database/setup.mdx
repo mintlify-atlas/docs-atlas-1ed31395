@@ -1,0 +1,113 @@
+---
+title: "Database Setup"
+description: "Create and initialize the SQLite database that Leak Check uses to store personal information records."
+---
+
+Leak Check uses [SQLite](https://sqlite.org/) as its database backend. SQLite requires no separate server process — the entire database lives in a single file at `db/leak-check.db` relative to the project root.
+
+<Note>
+  This project does not provide any data. You are responsible for populating the database with your own datasets. The setup steps below only create the empty schema.
+</Note>
+
+## Tables overview
+
+The schema consists of two tables:
+
+- **`source`** — a registry of dataset names. Every record in `person` references a source entry, so you always know which leaked dataset a record came from.
+- **`person`** — the main table storing individual personal information records, with a foreign key back to `source`.
+
+## Setup steps
+
+<Steps>
+  <Step title="Open a terminal in the project root">
+    Make sure you are inside the `leak-check/` directory before running the commands below.
+
+    ```bash
+    cd leak-check
+    ```
+  </Step>
+
+  <Step title="Create the database file">
+    Run `sqlite3` to create the database file and open an interactive shell:
+
+    ```bash
+    sqlite3 ./db/leak-check.db
+    ```
+
+    SQLite will create the file automatically if it does not exist.
+  </Step>
+
+  <Step title="Create the tables">
+    Paste the following SQL into the SQLite shell to create the `source` and `person` tables:
+
+    ```sql
+    --
+    -- Create tables
+    --
+    CREATE TABLE source (
+        id INTEGER PRIMARY KEY,
+        source TEXT DEFAULT NULL
+    );
+
+    CREATE TABLE person(
+        id TEXT DEFAULT NULL,
+        name TEXT DEFAULT NULL,
+        receiver TEXT DEFAULT NULL,
+        nickname TEXT DEFAULT NULL,
+        phone TEXT DEFAULT NULL,
+        address TEXT DEFAULT NULL,
+        car TEXT DEFAULT NULL,
+        email TEXT DEFAULT NULL,
+        qq INTEGER DEFAULT NULL,
+        weibo INTEGER DEFAULT NULL,
+        contact TEXT DEFAULT NULL,
+        company TEXT DEFAULT NULL,
+        source_id INTEGER DEFAULT 0,
+
+        FOREIGN KEY (source_id) REFERENCES source(id)
+    );
+    ```
+  </Step>
+
+  <Step title="Verify the schema">
+    Confirm both tables were created:
+
+    ```sql
+    .tables
+    ```
+
+    You should see `person` and `source` listed. Exit the shell with `.quit`.
+  </Step>
+</Steps>
+
+## Table descriptions
+
+### `source`
+
+Tracks the origin of each dataset loaded into the database. Before importing any records, you should insert at least one row into `source` to identify the data's provenance (for example, the name of a specific breach or dataset file).
+
+### `person`
+
+Stores individual personal information records. Each row represents one person entry from a leaked dataset. All personal detail columns are nullable — a record may contain only a subset of fields depending on what was present in the original data.
+
+The `source_id` column is a foreign key that links every `person` row back to a `source` row, making it possible to filter or attribute results by dataset origin.
+
+## Database file path
+
+The application expects the database at:
+
+```
+db/leak-check.db
+```
+
+This path is relative to the project root and is hard-coded in `db/crud.py`:
+
+```python
+sqlite_url = "sqlite:///db/leak-check.db"
+```
+
+Do not move or rename the file unless you also update this configuration.
+
+<Tip>
+  You can manage the SQLite database with any compatible GUI tool. Popular options include [DB Browser for SQLite](https://sqlitebrowser.org/) (free, cross-platform) and the SQLite extension for VS Code. These tools make it easier to inspect data, run queries, and import CSV files without using the command line.
+</Tip>

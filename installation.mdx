@@ -1,0 +1,144 @@
+---
+title: "Installation"
+description: "Set up the Leak Check development environment using the one-line install script or by following the manual steps."
+---
+
+Leak Check uses [uv](https://docs.astral.sh/uv/) to manage Python versions, virtual environments, and dependencies. Both installation approaches below result in the same environment.
+
+## Requirements
+
+| Requirement | Version  | Notes                                      |
+| ----------- | -------- | ------------------------------------------ |
+| Python      | 3.14+    | Installed automatically by `uv`            |
+| uv          | Latest   | Installed by the script if not present     |
+| SQLite      | Any      | Included with Python; no separate install  |
+| git         | Any      | Required to clone the repository           |
+
+## Option 1: Install script
+
+The install script is the fastest way to get a working environment. It installs `uv`, clones the repository, installs Python 3.14, creates a virtual environment, and syncs all locked dependencies in a single step.
+
+<Steps>
+  <Step title="Run the installer">
+    ```bash
+    curl -LsSf https://raw.githubusercontent.com/garinasset/leak-check/refs/heads/main/install.sh | bash
+    ```
+
+    The script sets `PATH` to include `~/.local/bin` before running so that `uv` is immediately available after install, even if your shell profile has not been reloaded.
+  </Step>
+
+  <Step title="Confirm the environment">
+    When the script completes successfully, you will see:
+
+    ```
+    开发环境部署完成
+
+    启动服务：
+    uv run uvicorn main:app --host 0.0.0.0 --port 8000
+    ```
+
+    The project is now in a `leak-check/` directory in your current working directory, with a `.venv/` virtual environment inside it and all dependencies installed.
+  </Step>
+</Steps>
+
+## Option 2: Manual setup
+
+Follow these steps if you want to control each stage of the setup — for example, if you already have `uv` installed, are working in a specific directory, or need to customize the Python version or venv location.
+
+<Steps>
+  <Step title="Install uv">
+    If `uv` is not already on your system, install it with the official script:
+
+    ```bash
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    ```
+
+    Then make sure `~/.local/bin` is in your `PATH`:
+
+    ```bash
+    export PATH="$HOME/.local/bin:$PATH"
+    ```
+
+    Add this export to your shell profile (`~/.bashrc`, `~/.zshrc`, etc.) to make it permanent.
+  </Step>
+
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/garinasset/leak-check.git
+    cd leak-check
+    ```
+  </Step>
+
+  <Step title="Install Python 3.14">
+    `uv` manages Python installations independently of your system Python. Install 3.14 and verify it appears in the list:
+
+    ```bash
+    uv python install 3.14
+    uv python list
+    ```
+  </Step>
+
+  <Step title="Create a virtual environment">
+    ```bash
+    uv venv
+    ```
+
+    This creates a `.venv/` directory in the project root, pinned to Python 3.14.
+  </Step>
+
+  <Step title="Install dependencies">
+    Sync all dependencies from the lockfile. The `--frozen` flag ensures the lockfile is not updated — it installs exactly the pinned versions:
+
+    ```bash
+    uv sync --frozen
+    ```
+
+    The following packages are installed:
+
+    | Package             | Purpose                                          |
+    | ------------------- | ------------------------------------------------ |
+    | `fastapi[standard]` | Web framework and ASGI server (includes Uvicorn) |
+    | `sqlmodel`          | SQLite ORM built on SQLAlchemy and Pydantic      |
+    | `pandas`            | Data manipulation for bulk imports               |
+    | `openpyxl`          | Excel file support for `pandas`                  |
+    | `psycopg2-binary`   | PostgreSQL driver dependency (bundled but not used by the default SQLite backend) |
+    | `tqdm`              | Progress bars for long-running import operations |
+  </Step>
+</Steps>
+
+## Verify the installation
+
+Start the server to confirm everything is working:
+
+```bash
+uv run uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+Then check the health endpoint:
+
+```bash
+curl http://localhost:8000/leak-check/
+```
+
+The response is the number of records currently in the database (e.g., `0` for a fresh empty database).
+
+## Uninstalling
+
+To fully remove Leak Check, delete the project directory:
+
+```bash
+rm -rf leak-check/
+```
+
+This removes the source code, virtual environment, and any database files stored inside the project directory. No files are written outside the project directory by the installation process.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Database setup" icon="database" href="/database/setup">
+    Create the SQLite schema and load breach data.
+  </Card>
+  <Card title="Running the server" icon="play" href="/deployment/running">
+    Start the server for development or production use.
+  </Card>
+</CardGroup>

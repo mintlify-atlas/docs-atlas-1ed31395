@@ -1,0 +1,61 @@
+---
+title: "GET / — Record Count"
+description: "Returns the total number of records in the Leak Check database as a plain-text integer."
+---
+
+This endpoint returns the maximum `rowid` of the `person` table, which is an accurate proxy for the total number of records in the database. It is useful for health checks and for confirming that the database has been loaded correctly.
+
+## Endpoint
+
+```
+GET http://localhost:8000/leak-check/
+```
+
+<Note>
+  Due to the `/leak-check` root path, the path registered in FastAPI is `GET /`. The full URL when using the default configuration is `http://localhost:8000/leak-check/`.
+</Note>
+
+## Request
+
+This endpoint takes no path parameters, query parameters, request headers, or request body.
+
+<Info>
+  No parameters are needed because this endpoint reports aggregate database state rather than querying for specific records.
+</Info>
+
+## Example request
+
+```bash
+curl http://localhost:8000/leak-check/
+```
+
+## Response
+
+The response is a `text/plain` body containing a single integer — the maximum `rowid` in the database. This value equals the total record count in most cases (assuming no deletions).
+
+**HTTP 200 OK**
+
+```
+Content-Type: text/plain; charset=utf-8
+```
+
+### Example response
+
+```
+1234567
+```
+
+A response of `None` indicates the database is empty or has not been populated yet. This occurs because the underlying query uses `MAX(rowid)`, which returns `NULL` (converted to the string `"None"`) when the table is empty.
+
+## Response fields
+
+<ResponseField name="(body)" type="string">
+  Plain-text integer representing the maximum rowid in the `person` table. This is equivalent to the total number of indexed records.
+</ResponseField>
+
+## Usage notes
+
+- This endpoint does not perform a `COUNT(*)` query. It uses `MAX(rowid)`, which is an O(log n) index scan in SQLite — very fast even on large databases.
+- If rows have been deleted from the database, the returned number may be higher than the actual live record count.
+- On an empty database, the endpoint returns the string `"None"` (Python's string representation of a SQL `NULL` result), not `0`.
+- Use this endpoint as a lightweight liveness check to confirm the service and database are reachable.

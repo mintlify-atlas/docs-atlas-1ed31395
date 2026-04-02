@@ -1,0 +1,148 @@
+---
+title: "Systemd Service"
+description: "Run Leak Check as a persistent background service managed by systemd."
+---
+
+Running Leak Check under systemd ensures the server starts automatically on boot, restarts on failure, and logs to the system journal. This is the recommended setup for any long-running production host.
+
+## Service file
+
+The repository ships a ready-to-use unit file at `uvicorn-leak-check.service`. Its full contents are:
+
+```ini
+[Unit]
+Description=「leak-check」 API (uvicorn)
+After=network.target
+
+[Service]
+Type=simple
+User=debian
+WorkingDirectory=/home/debian/leak-check
+
+Environment="PATH=/home/debian/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
+
+ExecStart=/home/debian/.local/bin/uv run uvicorn main:app --host 0.0.0.0 --port 3001 --workers 4
+
+Restart=always
+RestartSec=3
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### Key fields
+
+| Field              | Value                                      | Purpose                                                                                          |
+| ------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `User`             | `debian`                                   | The OS user account that the process runs as. Change this to match your system.                  |
+| `WorkingDirectory` | `/home/debian/leak-check`                  | Must point to the directory containing `main.py`. `uv` resolves the virtual environment from here. |
+| `ExecStart`        | `uv run uvicorn main:app … --workers 4`    | Starts Uvicorn with four worker processes on port `3001`.                                        |
+| `Restart`          | `always`                                   | Systemd automatically restarts the service if it exits for any reason.                           |
+| `RestartSec`       | `3`                                        | Waits 3 seconds before each restart attempt to avoid rapid crash loops.                          |
+| `StandardOutput`   | `journal`                                  | Routes `stdout` (access logs) to the systemd journal, queryable with `journalctl`.              |
+| `StandardError`    | `journal`                                  | Routes `stderr` (error logs) to the systemd journal as well.                                    |
+
+<Warning>
+  Before installing the service file, update the `User` and `WorkingDirectory` fields to match your system. If your username is not `debian` or you cloned the repository to a different path, the service will fail to start.
+</Warning>
+
+## Installing the service
+
+<Steps>
+  <Step title="Edit the service file">
+    Open `uvicorn-leak-check.service` and update `User` and `WorkingDirectory` to reflect your system's username and the absolute path to the cloned repository.
+
+    ```ini
+    User=your-username
+    WorkingDirectory=/home/your-username/leak-check
+    ```
+
+    Also update the `uv` path in `ExecStart` and `Environment` if `uv` is installed somewhere other than `~/.local/bin`.
+  </Step>
+
+  <Step title="Copy the service file">
+    Copy the unit file to the systemd system directory so it is available system-wide.
+
+    ```bash
+    sudo cp uvicorn-leak-check.service /etc/systemd/system/
+    ```
+  </Step>
+
+  <Step title="Reload systemd">
+    Tell systemd to scan for new or changed unit files.
+
+    ```bash
+    sudo systemctl daemon-reload
+    ```
+  </Step>
+
+  <Step title="Enable on boot">
+    Enable the service so it starts automatically when the system boots.
+
+    ```bash
+    sudo systemctl enable uvicorn-leak-check
+    ```
+  </Step>
+
+  <Step title="Start the service">
+    Start the service immediately without rebooting.
+
+    ```bash
+    sudo systemctl start uvicorn-leak-check
+    ```
+  </Step>
+
+  <Step title="Verify it is running">
+    Check that the service started successfully and review any startup output.
+
+    ```bash
+    sudo systemctl status uvicorn-leak-check
+    ```
+
+    You should see `Active: active (running)` in the output.
+  </Step>
+</Steps>
+
+## Viewing logs
+
+Because `StandardOutput` and `StandardError` are both set to `journal`, all Uvicorn output is captured by the systemd journal. Use `journalctl` to read it:
+
+```bash
+# Follow live log output
+journalctl -u uvicorn-leak-check -f
+
+# Show all logs since last boot
+journalctl -u uvicorn-leak-check -b
+
+# Show the last 100 lines
+journalctl -u uvicorn-leak-check -n 100
+```
+
+## Managing the service
+
+Common management commands after the service is installed:
+
+```bash
+# Stop the service
+sudo systemctl stop uvicorn-leak-check
+
+# Restart after a configuration or code change
+sudo systemctl restart uvicorn-leak-check
+
+# Disable autostart on boot
+sudo systemctl disable uvicorn-leak-check
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Running the server" icon="terminal" href="/deployment/running">
+    Learn about the manual start commands and app configuration options.
+  </Card>
+  <Card title="API overview" icon="code" href="/api/overview">
+    Explore the available endpoints and how to query the service.
+  </Card>
+</CardGroup>
